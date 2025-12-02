@@ -36,14 +36,17 @@ int main(int argc, char** argv) {
     // std::println("{}-{}", range.begin, range.end);
     for (size_t id = range.begin; id <= range.end; id++) {
       auto id_str = std::to_string(id);
-      int repeats = 1;
+      size_t repeats = 1;
       while (repeats <= id_str.size() / 2) {
         auto initial = id_str.substr(0, repeats);
-        auto next = id_str.substr(repeats);
-        bool matching =
-          initial == next && initial.size() + next.size() == id_str.size();
+        bool matching = true;
+        for (int offset = 1; repeats * offset < id_str.size(); offset++) {
+          auto next = id_str.substr(repeats * offset, repeats);
+          matching &= initial == next;
+        }
         if (matching) {
           matching_ids.push_back(id_str);
+          break;
         }
         repeats++;
       }
@@ -54,5 +57,6 @@ int main(int argc, char** argv) {
     // std::println("{}", matched);
     total += std::stoul(matched);
   }
-  std::println("part 1: {}", total);
+  // std::println("part 1: {}", total);
+  std::println("part 2: {}", total);
 }
