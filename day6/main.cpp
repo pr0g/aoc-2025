@@ -89,7 +89,6 @@ int main(int argc, char** argv) {
         auto next_word = line.substr(min_offset, max_offset - min_offset);
         numbers.push_back(std::string(next_word));
       }
-
       all_numbers.push_back(std::move(numbers));
       min_offset = max_offset + 1;
     }
@@ -109,35 +108,30 @@ int main(int argc, char** argv) {
       all_transposed.push_back(transposed);
     }
 
-    std::vector<std::vector<std::string>> all_numbers_old;
-    for (int i = 0; i < lines.size(); i++) {
-      std::vector<std::string> numbers;
-      auto line = std::string_view(lines[i].begin(), lines[i].end());
-      std::string::size_type offset = line.find_first_not_of(' ');
-      while (true) {
-        auto next_space_pos = line.find(' ', offset);
-        if (next_space_pos == std::string::npos) {
-          if (offset != std::string::npos) {
-            auto final_word = line.substr(offset);
-            numbers.push_back(std::string(final_word));
-          }
-          break;
+    std::vector<std::string> symbols;
+    auto line = std::string_view(lines.back().begin(), lines.back().end());
+    std::string::size_type offset = line.find_first_not_of(' ');
+    while (true) {
+      auto next_space_pos = line.find(' ', offset);
+      if (next_space_pos == std::string::npos) {
+        if (offset != std::string::npos) {
+          auto final_word = line.substr(offset);
+          symbols.push_back(std::string(final_word));
         }
-        auto next_word = line.substr(offset, next_space_pos - offset);
-        numbers.push_back(std::string(next_word));
-        offset = next_space_pos;
-        auto next_word_pos = line.find_first_not_of(' ', offset);
-        offset = next_word_pos;
+        break;
       }
-      all_numbers_old.push_back(std::move(numbers));
+      auto symbol = line.substr(offset, next_space_pos - offset);
+      symbols.push_back(std::string(symbol));
+      auto next_word_pos = line.find_first_not_of(' ', next_space_pos);
+      offset = next_word_pos;
     }
 
     uint64_t all_total = 0;
     for (int t = 0; t < all_transposed.size(); t++) {
       const auto& transposed = all_transposed[t];
-      uint64_t total = all_numbers_old.back()[t] == "*" ? 1 : 0;
+      uint64_t total = symbols[t] == "*" ? 1 : 0;
       for (int n = 0; n < transposed.size(); n++) {
-        if (all_numbers_old.back()[t] == "*") {
+        if (symbols[t] == "*") {
           total *= std::stoul(transposed[n]);
         } else {
           total += std::stoul(transposed[n]);
