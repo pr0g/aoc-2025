@@ -43,8 +43,8 @@ int main(int argc, char** argv) {
   std::vector<std::set<int64_t>> circuits;
   std::set<std::pair<int64_t, int64_t>> connected;
 
-  // while (true) {
-  for (int c = 0; c < 1000; c++) {
+  while (true) {
+    // for (int c = 0; c < 1000; c++) {
     std::pair<int64_t, int64_t> closest;
     float min_distance = std::numeric_limits<float>::max();
     for (int i = 0; i < junction_boxes.size(); i++) {
@@ -110,9 +110,21 @@ int main(int argc, char** argv) {
       circuits.push_back(std::move(circuit));
     }
 
+    for (int c = 0; c < circuits.size(); c++) {
+      auto circuit = circuits[c];
+      if (circuit.size() == junction_boxes.size()) {
+        auto lhs = junction_boxes[closest.first][0];
+        auto rhs = junction_boxes[closest.second][0];
+        std::println("{}", rhs * lhs);
+        goto end;
+      }
+    }
+
     int test;
     test = 0;
   }
+
+end:
 
   int i;
   i = 0;
