@@ -2,6 +2,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <numeric>
 #include <ranges>
 #include <set>
@@ -39,34 +40,34 @@ int main(int argc, char** argv) {
     junction_boxes.push_back(digits);
   }
 
-  // std::vector<std::vector<junction_box_t>> circuits;
   std::vector<std::set<int64_t>> circuits;
   std::set<std::pair<int64_t, int64_t>> connected;
 
-  while (true) {
-    // for (int c = 0; c < 1000; c++) {
-    std::pair<int64_t, int64_t> closest;
-    float min_distance = std::numeric_limits<float>::max();
-    for (int i = 0; i < junction_boxes.size(); i++) {
-      for (int j = i + 1; j < junction_boxes.size(); j++) {
-        if (connected.find({i, j}) != connected.end()) {
-          continue;
-        }
-        auto distance =
-          junction_box_distance(junction_boxes[i], junction_boxes[j]);
-        if (distance < min_distance) {
-          min_distance = distance;
-          closest = std::pair{i, j};
-        }
-      }
+  struct distance_t {
+    float distance;
+    std::pair<int64_t, int64_t> junction_boxes;
+  };
+
+  std::vector<distance_t> distances;
+
+  for (int i = 0; i < junction_boxes.size(); i++) {
+    for (int j = i + 1; j < junction_boxes.size(); j++) {
+      const auto distance =
+        junction_box_distance(junction_boxes[i], junction_boxes[j]);
+      distances.push_back({distance, {i, j}});
     }
-    // if (min_distance == std::numeric_limits<float>::max()) {
-    //   break;
-    // }
+  }
+
+  std::sort(
+    distances.begin(), distances.end(), [](const auto& lhs, const auto& rhs) {
+      return lhs.distance < rhs.distance;
+    });
+
+  int d = 0;
+  while (true) {
+    std::pair<int64_t, int64_t> closest = distances[d++].junction_boxes;
     connected.insert(closest);
 
-    // bool merged = false;
-    // for (auto& circuit : circuits) {
     int matched_first = -1;
     for (int c = 0; c < circuits.size(); c++) {
       auto circuit = circuits[c];
@@ -110,29 +111,26 @@ int main(int argc, char** argv) {
       circuits.push_back(std::move(circuit));
     }
 
+    if (d == 1000) {
+      std::sort(
+        circuits.begin(), circuits.end(), [](const auto& lhs, const auto& rhs) {
+          return lhs.size() > rhs.size();
+        });
+      std::println(
+        "part 1: {}",
+        circuits[0].size() * circuits[1].size() * circuits[2].size());
+    }
+
     for (int c = 0; c < circuits.size(); c++) {
       auto circuit = circuits[c];
       if (circuit.size() == junction_boxes.size()) {
         auto lhs = junction_boxes[closest.first][0];
         auto rhs = junction_boxes[closest.second][0];
-        std::println("{}", rhs * lhs);
+        std::println("part 2: {}", rhs * lhs);
         goto end;
       }
     }
-
-    int test;
-    test = 0;
   }
-
 end:
-
-  int i;
-  i = 0;
-
-  std::sort(
-    circuits.begin(), circuits.end(),
-    [](const auto& lhs, const auto& rhs) { return lhs.size() > rhs.size(); });
-
-  std::println(
-    "part 1: {}", circuits[0].size() * circuits[1].size() * circuits[2].size());
+  return 0;
 }
