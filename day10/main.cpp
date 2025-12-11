@@ -20,6 +20,52 @@ auto head_tail(Range&& r) {
     s.front(), s.subspan(1));
 }
 
+int joltage_requirements_internal(
+  const std::vector<std::vector<int64_t>>& numbers,
+  std::vector<int64_t> target) {
+  if (std::all_of(
+        target.begin(), target.end(), [](int64_t v) { return v == 0; })) {
+    return 0;
+  } else if (
+    numbers.empty() || std::any_of(target.begin(), target.end(), [](int64_t v) {
+      return v < 0;
+    })) {
+    return -1;
+  }
+  // auto [head, tail] = head_tail(numbers);
+  auto head = numbers.front();
+  auto tail =
+    std::vector<std::vector<int64_t>>(numbers.begin() + 1, numbers.end());
+
+  auto next = target;
+  for (int i = 0; i < head.size(); i++) {
+    next[head[i]] -= 1;
+  }
+
+  // std::transform(
+  //   target.begin(), target.end(), head.begin(), next.begin(),
+  //   [&target](const auto t, const auto v) { return t - ; });
+
+  auto including = joltage_requirements_internal(numbers, next);
+  auto excluding = joltage_requirements_internal(tail, target);
+  if (including == -1 && excluding == -1) {
+    return -1;
+  } else if (including == -1) {
+    return excluding;
+  } else if (excluding == -1) {
+    return 1 + including;
+  } else {
+    return std::min(1 + including, excluding);
+  }
+}
+
+int joltage_requirements(
+  const std::vector<std::vector<int64_t>>& buttons,
+  const std::vector<int64_t>& joltage) {
+  // std::map<std::pair<int, int>, int> cache;
+  return joltage_requirements_internal(buttons, joltage);
+}
+
 int main(int argc, char** argv) {
   std::ifstream reader("day10/input.txt");
   std::vector<std::string> lines;
@@ -33,6 +79,8 @@ int main(int argc, char** argv) {
     std::vector<bool> target_state;
     std::vector<bool> state;
     std::vector<button_list_t> button_lists;
+    std::vector<int64_t> target_joltages;
+    std::vector<int64_t> joltages;
   };
 
   std::vector<machine_t> machines;
@@ -71,15 +119,27 @@ int main(int argc, char** argv) {
                        | std::ranges::to<std::vector<int64_t>>();
       machine.button_lists.push_back(button_list);
     }
+
+    auto joltage_start = line.find_first_of('{');
+    auto joltage_end = line.find_last_of('}');
+    auto joltage_str =
+      line.substr(joltage_start + 1, joltage_end - joltage_start - 1);
+
+    auto target_joltages = joltage_str | std::views::split(',')
+                         | std::views::transform([](const auto&& number) {
+                             std::string_view sv(number.begin(), number.end());
+                             return std::stoul(std::string(sv));
+                           })
+                         | std::ranges::to<std::vector<int64_t>>();
+
+    machine.joltages.resize(target_joltages.size());
+    machine.target_joltages = std::move(target_joltages);
+
     machines.push_back(machine);
   }
 
   int part_1 = 0;
   for (auto& machine : machines) {
-    // std::println("{}", machine.state);
-    // std::println("{}", machine.target_state);
-    // std::println("{}", machine.button_lists);
-
     std::function<int(std::span<button_list_t>, std::vector<bool>, int)> fn =
       [&](
         std::span<button_list_t> button_lists, std::vector<bool> state,
@@ -109,4 +169,13 @@ int main(int argc, char** argv) {
   }
 
   std::println("part 1: {}", part_1);
+
+  auto part_2 = int64_t{0};
+  for (const auto& machine : machines) {
+    auto joltage_requirement =
+      joltage_requirements(machine.button_lists, machine.target_joltages);
+    // std::println("{}", joltage_requirement);
+    part_2 += joltage_requirement;
+  }
+  std::println("part 2: {}", part_2);
 }
