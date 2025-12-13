@@ -3,6 +3,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <numeric>
 #include <queue>
 #include <ranges>
@@ -20,9 +21,11 @@ auto head_tail(Range&& r) {
     s.front(), s.subspan(1));
 }
 
-int joltage_requirements_internal(
+int64_t joltage_requirements_internal(
   const std::vector<std::vector<int64_t>>& numbers,
-  std::vector<int64_t> target) {
+  int64_t offset,
+  std::vector<int64_t> target,
+  std::map<std::pair<int64_t, std::string>, int64_t>& cache) {
   if (std::all_of(
         target.begin(), target.end(), [](int64_t v) { return v == 0; })) {
     return 0;
@@ -32,7 +35,19 @@ int joltage_requirements_internal(
     })) {
     return -1;
   }
-  // auto [head, tail] = head_tail(numbers);
+  auto target_range = target | std::views::transform([](auto num) {
+                        return std::to_string(num);
+                      });
+  // | std::views::join;
+
+  auto target_str = std::string();
+  for (const auto& str : target_range) {
+    target_str += str;
+  }
+
+  if (auto it = cache.find({offset, target_str}); it != cache.end()) {
+    return it->second;
+  }
   auto head = numbers.front();
   auto tail =
     std::vector<std::vector<int64_t>>(numbers.begin() + 1, numbers.end());
@@ -42,28 +57,29 @@ int joltage_requirements_internal(
     next[head[i]] -= 1;
   }
 
-  // std::transform(
-  //   target.begin(), target.end(), head.begin(), next.begin(),
-  //   [&target](const auto t, const auto v) { return t - ; });
-
-  auto including = joltage_requirements_internal(numbers, next);
-  auto excluding = joltage_requirements_internal(tail, target);
+  auto including = joltage_requirements_internal(numbers, offset, next, cache);
+  auto excluding = joltage_requirements_internal(tail, offset, target, cache);
   if (including == -1 && excluding == -1) {
+    cache.insert({{offset, target_str}, -1});
     return -1;
   } else if (including == -1) {
+    cache.insert({{offset, target_str}, excluding});
     return excluding;
   } else if (excluding == -1) {
+    cache.insert({{offset, target_str}, 1 + including});
     return 1 + including;
   } else {
+    cache.insert(
+      {{offset, target_str}, std::min<int>(1 + including, excluding)});
     return std::min(1 + including, excluding);
   }
 }
 
-int joltage_requirements(
+int64_t joltage_requirements(
   const std::vector<std::vector<int64_t>>& buttons,
   const std::vector<int64_t>& joltage) {
-  // std::map<std::pair<int, int>, int> cache;
-  return joltage_requirements_internal(buttons, joltage);
+  std::map<std::pair<int64_t, std::string>, int64_t> cache;
+  return joltage_requirements_internal(buttons, 0, joltage, cache);
 }
 
 int main(int argc, char** argv) {
