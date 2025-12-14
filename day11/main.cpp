@@ -13,6 +13,12 @@
 #include <utility>
 #include <vector>
 
+template<class T>
+void hash_combine(std::size_t& seed, const T& v) {
+  std::hash<T> hasher;
+  seed ^= hasher(v) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+}
+
 int main(int argc, char** argv) {
   std::ifstream reader("day11/input.txt");
   std::vector<std::string> lines;
@@ -63,39 +69,50 @@ int main(int argc, char** argv) {
   }
 
   {
-    std::unordered_map<std::string, int> cache;
+    struct key_t {
+      std::string name;
+      bool fft;
+      bool dac;
+    };
 
-    auto start = device_lookups["svr"];
-    std::function<int(
-      const std::string&, const std::vector<std::string>&,
-      std::unordered_set<std::string>&)>
-      fn = [&](
-             const std::string& message,
-             const std::vector<std::string>& outputs,
-             std::unordered_set<std::string>& collected) {
-        if (
-          outputs == std::vector<std::string>(1, "out")
-          && collected.contains("fft") && collected.contains("dac")) {
-          return 1;
-        }
-        if (auto it = cache.find(message); it != cache.end()) {
-          std::cout << message << '\n';
-          return it->second;
-        }
-        int result = 0;
-        for (const auto& output : outputs) {
-          collected.insert(output);
-          std::string next = message + output;
-          const auto& next_outputs = device_lookups[output];
-          result += fn(next, next_outputs, collected);
-          collected.erase(output);
-        }
-        cache[message] = result;
-        return result;
-      };
+    struct key_equals_t {
+      bool operator()(const key_t& lhs, const key_t& rhs) const {
+        return lhs.name == rhs.name && lhs.fft == rhs.fft && lhs.dac == rhs.dac;
+      }
+    };
 
-    std::unordered_set<std::string> collected;
-    const auto part2 = fn("svr", start, collected);
+    struct key_hash_t {
+      size_t operator()(const key_t& key) const {
+        size_t seed = 0;
+        hash_combine(seed, key.name);
+        hash_combine(seed, key.dac);
+        hash_combine(seed, key.fft);
+        return seed;
+      }
+    };
+
+    std::unordered_map<key_t, int64_t, key_hash_t, key_equals_t> cache;
+    std::function<int64_t(const key_t&)> fn = [&](const key_t& start) {
+      if (start.name == "out" && start.dac && start.fft) {
+        return int64_t{1};
+      }
+      if (auto it = cache.find(start); it != cache.end()) {
+        return it->second;
+      }
+      const auto outputs = device_lookups[start.name];
+      int64_t result = 0;
+      for (const auto& output : outputs) {
+        const key_t next = {
+          .name = output,
+          .dac = start.dac || output == "dac",
+          .fft = start.fft || output == "fft"};
+        result += fn(next);
+      }
+      cache[start] = result;
+      return result;
+    };
+
+    const auto part2 = fn(key_t{.name = "svr", .fft = false, .dac = false});
     std::println("part 2: {}", part2);
   }
 }
