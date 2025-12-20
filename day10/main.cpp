@@ -38,27 +38,23 @@ int64_t joltage_requirements_internal(
   auto target_range = target | std::views::transform([](auto num) {
                         return std::to_string(num);
                       });
-  // | std::views::join;
-
   auto target_str = std::string();
   for (const auto& str : target_range) {
     target_str += str;
   }
-
   if (auto it = cache.find({offset, target_str}); it != cache.end()) {
     return it->second;
   }
   auto head = numbers.front();
   auto tail =
     std::vector<std::vector<int64_t>>(numbers.begin() + 1, numbers.end());
-
   auto next = target;
   for (int i = 0; i < head.size(); i++) {
     next[head[i]] -= 1;
   }
-
   auto including = joltage_requirements_internal(numbers, offset, next, cache);
-  auto excluding = joltage_requirements_internal(tail, offset, target, cache);
+  auto excluding =
+    joltage_requirements_internal(tail, offset + 1, target, cache);
   if (including == -1 && excluding == -1) {
     cache.insert({{offset, target_str}, -1});
     return -1;
@@ -104,7 +100,6 @@ int main(int argc, char** argv) {
     auto state_start = line.find_first_of('[');
     auto state_end = line.find_first_of(']');
     auto target_state_str = line.substr(state_start + 1, state_end - 1);
-    // std::println("{}", target_state_str);
     machine_t machine;
     for (const auto c : target_state_str) {
       machine.target_state.push_back(
@@ -154,44 +149,117 @@ int main(int argc, char** argv) {
     machines.push_back(machine);
   }
 
-  int part_1 = 0;
+  {
+    int part_1 = 0;
+    for (auto& machine : machines) {
+      std::function<int(std::span<button_list_t>, std::vector<bool>, int)> fn =
+        [&](
+          std::span<button_list_t> button_lists, std::vector<bool> state,
+          int presses) {
+          if (state == machine.target_state) {
+            return presses;
+          } else if (button_lists.empty()) {
+            return std::numeric_limits<int>::max();
+          }
+
+          auto [head, tail] = head_tail(button_lists);
+
+          std::vector<bool> next_state = state;
+          for (auto button_index : head) {
+            next_state[button_index] = !next_state[button_index];
+          }
+
+          const auto including = fn(tail, next_state, presses + 1);
+          const auto excluding = fn(tail, state, presses);
+
+          return std::min(excluding, including);
+        };
+
+      auto r = fn(machine.button_lists, machine.state, 0);
+
+      part_1 += r;
+    }
+    std::println("part 1: {}", part_1);
+  }
+
+  // slow
+  {
+    // auto part_2 = int64_t{0};
+    // for (const auto& machine : machines) {
+    //   auto joltage_requirement =
+    //     joltage_requirements(machine.button_lists, machine.target_joltages);
+    //   part_2 += joltage_requirement;
+    // }
+    // std::println("part 2: {}", part_2);
+  }
+
+  int part_2 = 0;
   for (auto& machine : machines) {
-    std::function<int(std::span<button_list_t>, std::vector<bool>, int)> fn =
-      [&](
-        std::span<button_list_t> button_lists, std::vector<bool> state,
-        int presses) {
-        if (state == machine.target_state) {
-          return presses;
+    std::function<std::vector<std::vector<button_list_t>>(
+      std::span<button_list_t>, std::span<int64_t>, std::span<int64_t>)>
+      fn = [&](
+             std::span<button_list_t> button_lists, std::span<int64_t> joltages,
+             std::span<int64_t> target_joltages) {
+        const auto matching_parity = std::inner_product(
+          joltages.begin(), joltages.end(), target_joltages.begin(), true,
+          std::logical_and<>{},
+          [](int64_t lhs, int64_t rhs) { return (lhs & 1) == (rhs & 1); });
+
+        if (matching_parity) {
+          return std::vector<std::vector<button_list_t>>{{}};
         } else if (button_lists.empty()) {
-          return std::numeric_limits<int>::max();
+          return std::vector<std::vector<button_list_t>>{};
         }
+
+        std::vector<std::vector<button_list_t>> result;
 
         auto [head, tail] = head_tail(button_lists);
 
-        std::vector<bool> next_state = state;
+        std::vector<int64_t> next_joltages =
+          std::vector<int64_t>{joltages.begin(), joltages.end()};
         for (auto button_index : head) {
-          next_state[button_index] = !next_state[button_index];
+          next_joltages[button_index] += 1;
         }
 
-        const auto including = fn(tail, next_state, presses + 1);
-        const auto excluding = fn(tail, state, presses);
-
-        return std::min(excluding, including);
+        for (auto& including : fn(tail, next_joltages, target_joltages)) {
+          including.insert(including.begin(), head);
+          result.push_back(including);
+        }
+        const auto excluding = fn(tail, joltages, target_joltages);
+        result.insert(result.end(), excluding.begin(), excluding.end());
+        return result;
       };
 
-    auto r = fn(machine.button_lists, machine.state, 0);
+    std::vector<std::vector<button_list_t>> parity_presses;
+    parity_presses =
+      fn(machine.button_lists, machine.joltages, machine.target_joltages);
 
-    part_1 += r;
-  }
+    auto target = machine.target_joltages;
+    // for (const auto& parity_press : parity_presses) {
+    for (auto buttons : parity_presses[1]) {
+      for (const auto button : buttons) {
+        target[button] -= 1;
+      }
+    }
+    for (auto& t : target) {
+      t /= 2;
+    }
+    // }
+    auto next = fn(parity_presses[0], machine.joltages, target);
 
-  std::println("part 1: {}", part_1);
+    for (auto buttons : next[0]) {
+      for (const auto button : buttons) {
+        target[button] -= 1;
+      }
+    }
+    for (auto& t : target) {
+      t /= 2;
+    }
 
-  auto part_2 = int64_t{0};
-  for (const auto& machine : machines) {
-    auto joltage_requirement =
-      joltage_requirements(machine.button_lists, machine.target_joltages);
-    // std::println("{}", joltage_requirement);
-    part_2 += joltage_requirement;
+    for (const auto& presses : parity_presses) {
+      std::println("{}", presses);
+    }
+    std::println("{}", "---");
   }
   std::println("part 2: {}", part_2);
 }
