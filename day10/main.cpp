@@ -196,10 +196,12 @@ int main(int argc, char** argv) {
   int part_2 = 0;
   for (auto& machine : machines) {
     std::function<std::vector<std::vector<button_list_t>>(
-      std::span<button_list_t>, std::span<int64_t>, std::span<int64_t>)>
-      fn = [&](
-             std::span<button_list_t> button_lists, std::span<int64_t> joltages,
-             std::span<int64_t> target_joltages) {
+      std::span<const button_list_t>, std::span<const int64_t>,
+      std::span<const int64_t>)>
+      find_parity_buttons = [&](
+                              std::span<const button_list_t> button_lists,
+                              std::span<const int64_t> joltages,
+                              std::span<const int64_t> target_joltages) {
         const auto matching_parity = std::inner_product(
           joltages.begin(), joltages.end(), target_joltages.begin(), true,
           std::logical_and<>{},
@@ -221,45 +223,58 @@ int main(int argc, char** argv) {
           next_joltages[button_index] += 1;
         }
 
-        for (auto& including : fn(tail, next_joltages, target_joltages)) {
+        for (auto& including :
+             find_parity_buttons(tail, next_joltages, target_joltages)) {
           including.insert(including.begin(), head);
           result.push_back(including);
         }
-        const auto excluding = fn(tail, joltages, target_joltages);
+        const auto excluding =
+          find_parity_buttons(tail, joltages, target_joltages);
         result.insert(result.end(), excluding.begin(), excluding.end());
         return result;
       };
 
-    std::vector<std::vector<button_list_t>> parity_presses;
-    parity_presses =
-      fn(machine.button_lists, machine.joltages, machine.target_joltages);
+    std::function<int64_t(
+      std::span<button_list_t>, std::span<int64_t>, std::span<int64_t>)>
+      presses = [&](
+                  std::span<button_list_t> button_lists,
+                  std::span<int64_t> joltages,
+                  std::span<int64_t> target_joltages) {
+        if (std::all_of(
+              target_joltages.begin(), target_joltages.end(),
+              [](const int64_t joltage) { return joltage == 0; })) {
+          return int64_t{0};
+        }
+        if (std::any_of(
+              target_joltages.begin(), target_joltages.end(),
+              [](const int64_t joltage) { return joltage < 0; })) {
+          return int64_t{1000000};
+        }
+        auto result = int64_t{1000000};
+        auto parity_presses =
+          find_parity_buttons(button_lists, joltages, target_joltages);
+        for (const auto& parity_press : parity_presses) {
+          std::vector<int64_t> next_target_joltages = std::vector<int64_t>{
+            target_joltages.begin(), target_joltages.end()};
+          for (auto buttons : parity_press) {
+            for (const auto button : buttons) {
+              next_target_joltages[button] -= 1;
+            }
+          }
+          for (auto& t : next_target_joltages) {
+            t /= 2;
+          }
+          auto temp = presses(button_lists, joltages, next_target_joltages);
+          auto total =
+            int64_t{2 * temp + static_cast<int64_t>(parity_press.size())};
+          result = std::min(result, total);
+        }
+        return result;
+      };
 
-    auto target = machine.target_joltages;
-    // for (const auto& parity_press : parity_presses) {
-    for (auto buttons : parity_presses[1]) {
-      for (const auto button : buttons) {
-        target[button] -= 1;
-      }
-    }
-    for (auto& t : target) {
-      t /= 2;
-    }
-    // }
-    auto next = fn(parity_presses[0], machine.joltages, target);
-
-    for (auto buttons : next[0]) {
-      for (const auto button : buttons) {
-        target[button] -= 1;
-      }
-    }
-    for (auto& t : target) {
-      t /= 2;
-    }
-
-    for (const auto& presses : parity_presses) {
-      std::println("{}", presses);
-    }
-    std::println("{}", "---");
+    const auto result =
+      presses(machine.button_lists, machine.joltages, machine.target_joltages);
+    part_2 += result;
   }
   std::println("part 2: {}", part_2);
 }
