@@ -197,108 +197,71 @@ int main(int argc, char** argv) {
   int64_t part_2 = 0;
   for (auto& machine : machines) {
     std::function<std::vector<std::vector<button_list_t>>(
-      std::span<const button_list_t>, std::span<const int64_t>,
-      std::span<const int64_t>)>
-      find_parity_buttons = [&](
-                              std::span<const button_list_t> button_lists,
-                              std::span<const int64_t> joltages,
-                              std::span<const int64_t> target_joltages) {
-        // const auto matching_parity = std::inner_product(
-        //   joltages.begin(), joltages.end(), target_joltages.begin(), true,
-        //   std::logical_and<>{},
-        //   [](int64_t lhs, int64_t rhs) { return (lhs & 1) == (rhs & 1); });
-
-        // if (matching_parity) {
-        // return std::vector<std::vector<button_list_t>>{{}};
-        // } else if (button_lists.empty()) {
-        // return std::vector<std::vector<button_list_t>>{};
-        // }
-
-        if (button_lists.empty()) {
-          return std::vector<std::vector<button_list_t>>{{}};
-        }
-
-        std::vector<std::vector<button_list_t>> result;
-
-        auto [head, tail] = head_tail(button_lists);
-
-        std::vector<int64_t> next_joltages =
-          std::vector<int64_t>{joltages.begin(), joltages.end()};
-        for (auto button_index : head) {
-          next_joltages[button_index] += int64_t{1};
-        }
-
-        for (auto& including :
-             find_parity_buttons(tail, next_joltages, target_joltages)) {
-          including.insert(including.begin(), head);
-          result.push_back(including);
-        }
-        const auto excluding =
-          find_parity_buttons(tail, joltages, target_joltages);
-        result.insert(result.end(), excluding.begin(), excluding.end());
-        return result;
-      };
+      std::span<const button_list_t>)>
+      find_all_button_combinations =
+        [&](std::span<const button_list_t> button_lists) {
+          if (button_lists.empty()) {
+            return std::vector<std::vector<button_list_t>>{{}};
+          }
+          std::vector<std::vector<button_list_t>> result;
+          auto [head, tail] = head_tail(button_lists);
+          for (auto& including : find_all_button_combinations(tail)) {
+            including.insert(including.begin(), head);
+            result.push_back(including);
+          }
+          const auto excluding = find_all_button_combinations(tail);
+          result.insert(result.end(), excluding.begin(), excluding.end());
+          return result;
+        };
 
     std::function<std::optional<int64_t>(
-      std::span<button_list_t>, std::span<int64_t>)>
-      presses = [&](
-                  std::span<button_list_t> button_lists,
-                  std::span<int64_t> target_joltages) {
-        if (std::all_of(
-              target_joltages.begin(), target_joltages.end(),
-              [](const int64_t joltage) { return joltage == 0; })) {
-          return std::make_optional(int64_t{0});
-        }
-        std::optional<int64_t> result;
-        std::vector<int64_t> joltages =
-          std::vector<int64_t>(target_joltages.size());
-        auto parity_presses =
-          find_parity_buttons(button_lists, joltages, target_joltages);
-        for (const auto& parity_press : parity_presses) {
-          std::vector<int64_t> next_target_joltages = std::vector<int64_t>{
-            target_joltages.begin(), target_joltages.end()};
-          for (auto buttons : parity_press) {
-            for (const auto button : buttons) {
-              next_target_joltages[button] -= 1;
+      const std::vector<std::vector<button_list_t>>&, std::span<int64_t>)>
+      presses =
+        [&](
+          const std::vector<std::vector<button_list_t>>& all_button_presses,
+          std::span<int64_t> target_joltages) {
+          if (std::all_of(
+                target_joltages.begin(), target_joltages.end(),
+                [](const int64_t joltage) { return joltage == 0; })) {
+            return std::make_optional(int64_t{0});
+          }
+          std::optional<int64_t> result;
+          for (const auto& buttons_group : all_button_presses) {
+            std::vector<int64_t> next_target_joltages = std::vector<int64_t>{
+              target_joltages.begin(), target_joltages.end()};
+            for (auto buttons : buttons_group) {
+              for (const auto button : buttons) {
+                next_target_joltages[button] -= 1;
+              }
+            }
+            const bool has_negative = std::any_of(
+              next_target_joltages.begin(), next_target_joltages.end(),
+              [](const int64_t joltage) { return joltage < 0; });
+            const bool has_odd = std::any_of(
+              next_target_joltages.begin(), next_target_joltages.end(),
+              [](const int64_t joltage) { return (joltage & 1) == 1; });
+            if (has_negative || has_odd) {
+              continue;
+            }
+            for (auto& t : next_target_joltages) {
+              t /= int64_t{2};
+            }
+            if (auto temp = presses(all_button_presses, next_target_joltages);
+                temp.has_value()) {
+              auto total = int64_t{
+                int64_t{2} * (*temp)
+                + static_cast<int64_t>(buttons_group.size())};
+              result = std::min<int64_t>(
+                total, result.value_or(std::numeric_limits<int64_t>::max()));
             }
           }
-          //?
-          // std::vector<int64_t> press_counts(next_target_joltages.size(), 0);
-          // for (const auto& buttons : parity_press) {
-          //   for (const auto button : buttons) {
-          //     press_counts[button] += 1;
-          //   }
-          // }
-          // // Subtract the press counts (which represents the actual presses)
-          // for (size_t i = 0; i < next_target_joltages.size(); i++) {
-          //   next_target_joltages[i] -= press_counts[i];
-          // }
-          //?
-          bool has_negative = std::any_of(
-            next_target_joltages.begin(), next_target_joltages.end(),
-            [](const int64_t joltage) { return joltage < 0; });
-          bool has_odd = std::any_of(
-            next_target_joltages.begin(), next_target_joltages.end(),
-            [](const int64_t joltage) { return (joltage & 1) == 1; });
-          if (has_negative || has_odd) {
-            continue;
-          }
-          for (auto& t : next_target_joltages) {
-            t /= int64_t{2};
-          }
-          if (auto temp = presses(button_lists, next_target_joltages);
-              temp.has_value()) {
-            auto total = int64_t{
-              int64_t{2} * (*temp) + static_cast<int64_t>(parity_press.size())};
-            result = std::min<int64_t>(
-              total, result.value_or(std::numeric_limits<int64_t>::max()));
-          }
-        }
-        return result;
-      };
+          return result;
+        };
 
+    const auto all_button_presses =
+      find_all_button_combinations(machine.button_lists);
     if (const auto result =
-          presses(machine.button_lists, machine.target_joltages);
+          presses(all_button_presses, machine.target_joltages);
         result.has_value()) {
       part_2 += *result;
     } else {
