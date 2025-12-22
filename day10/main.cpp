@@ -193,27 +193,35 @@ int main(int argc, char** argv) {
     // std::println("part 2: {}", part_2);
   }
 
-  int i = 0;
   int64_t part_2 = 0;
   for (auto& machine : machines) {
+    std::unordered_map<int, std::vector<std::vector<button_list_t>>>
+      button_groups;
     std::function<std::vector<std::vector<button_list_t>>(
-      std::span<const button_list_t>)>
+      std::span<const button_list_t>, int offset)>
       find_all_button_combinations =
-        [&](std::span<const button_list_t> button_lists) {
-          if (button_lists.empty()) {
+        [&](std::span<const button_list_t> button_lists, int offset = 0) {
+          if (offset == button_lists.size()) {
             return std::vector<std::vector<button_list_t>>{{}};
           }
+          if (auto it = button_groups.find(offset); it != button_groups.end()) {
+            return it->second;
+          }
           std::vector<std::vector<button_list_t>> result;
-          auto [head, tail] = head_tail(button_lists);
-          for (auto& including : find_all_button_combinations(tail)) {
+          auto head = button_lists[offset];
+          for (auto& including :
+               find_all_button_combinations(button_lists, offset + 1)) {
             including.insert(including.begin(), head);
             result.push_back(including);
           }
-          const auto excluding = find_all_button_combinations(tail);
+          const auto excluding =
+            find_all_button_combinations(button_lists, offset + 1);
           result.insert(result.end(), excluding.begin(), excluding.end());
+          button_groups.insert({offset, result});
           return result;
         };
 
+    std::unordered_map<std::string, std::optional<int64_t>> cache_presses;
     std::function<std::optional<int64_t>(
       const std::vector<std::vector<button_list_t>>&, std::span<int64_t>)>
       presses =
@@ -225,6 +233,14 @@ int main(int argc, char** argv) {
                 [](const int64_t joltage) { return joltage == 0; })) {
             return std::make_optional(int64_t{0});
           }
+          const auto key = target_joltages
+                         | std::views::transform([](const int64_t joltage) {
+                             return std::to_string(joltage);
+                           })
+                         | std::views::join | std::ranges::to<std::string>();
+          if (auto it = cache_presses.find(key); it != cache_presses.end()) {
+            return it->second;
+          }
           std::optional<int64_t> result;
           for (const auto& buttons_group : all_button_presses) {
             std::vector<int64_t> next_target_joltages = std::vector<int64_t>{
@@ -234,6 +250,7 @@ int main(int argc, char** argv) {
                 next_target_joltages[button] -= 1;
               }
             }
+            // check valid conditions before halving
             const bool has_negative = std::any_of(
               next_target_joltages.begin(), next_target_joltages.end(),
               [](const int64_t joltage) { return joltage < 0; });
@@ -255,20 +272,30 @@ int main(int argc, char** argv) {
                 total, result.value_or(std::numeric_limits<int64_t>::max()));
             }
           }
+          cache_presses.insert({key, result});
           return result;
         };
 
+    auto before_combinations = std::chrono::steady_clock::now();
     const auto all_button_presses =
-      find_all_button_combinations(machine.button_lists);
+      find_all_button_combinations(machine.button_lists, 0);
+    // std::println(
+    //   "combinations duration: {}",
+    //   std::chrono::duration<double>(
+    //     std::chrono::steady_clock::now() - before_combinations)
+    //     .count());
+
+    auto before_presses = std::chrono::steady_clock::now();
     if (const auto result =
           presses(all_button_presses, machine.target_joltages);
         result.has_value()) {
       part_2 += *result;
-    } else {
-      std::println("nada - {}", i);
     }
-
-    i++;
+    // std::println(
+    //   "presses duration: {}",
+    //   std::chrono::duration<double>(
+    //     std::chrono::steady_clock::now() - before_presses)
+    //     .count());
   }
   std::println("part 2: {}", part_2);
 }
