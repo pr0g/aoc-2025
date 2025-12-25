@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cassert>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -11,30 +12,9 @@
 #include <utility>
 #include <vector>
 
-template<class T>
-void hash_combine(std::size_t& seed, const T& v) {
-  std::hash<T> hasher;
-  seed ^= hasher(v) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-}
-
 struct coord_t {
   int64_t x;
   int64_t y;
-};
-
-struct coord_hash_t {
-  size_t operator()(const coord_t& p) const {
-    size_t seed = 0;
-    hash_combine(seed, p.x);
-    hash_combine(seed, p.y);
-    return seed;
-  }
-};
-
-struct coord_equals_t {
-  size_t operator()(const coord_t& lhs, const coord_t& rhs) const {
-    return lhs.x == rhs.x && lhs.y == rhs.y;
-  }
 };
 
 int main(int argc, char** argv) {
@@ -77,11 +57,12 @@ int main(int argc, char** argv) {
   };
 
   std::vector<line_t> outline;
-  for (int i = 0; i < coords.size(); i++) {
-    auto current = coords[i];
-    auto next = coords[(i + 1) % coords.size()];
+  for (int i = 1; i < coords.size(); i++) {
+    auto current = coords[i - 1];
+    auto next = coords[i];
     outline.push_back(line_t{current, next});
   }
+  outline.push_back(line_t{coords.back(), coords.front()});
 
   std::vector<line_t> horizontal_lines;
   std::vector<line_t> vertical_lines;
@@ -93,9 +74,32 @@ int main(int argc, char** argv) {
     }
   }
 
-  std::println("all: {}", lines.size());
-  std::println("horizontal: {}", horizontal_lines.size());
-  std::println("vertical: {}", vertical_lines.size());
+  for (auto& vertical_line : vertical_lines) {
+    auto min_y = std::min(vertical_line.begin.y, vertical_line.end.y);
+    auto max_y = std::max(vertical_line.begin.y, vertical_line.end.y);
+    vertical_line.begin.y = min_y;
+    vertical_line.end.y = max_y;
+  }
+
+  for (auto& horizontal_line : horizontal_lines) {
+    auto min_x = std::min(horizontal_line.begin.x, horizontal_line.end.x);
+    auto max_x = std::max(horizontal_line.begin.x, horizontal_line.end.x);
+    horizontal_line.begin.x = min_x;
+    horizontal_line.end.x = max_x;
+  }
+
+  auto intersects = [](line_t horizontal, line_t vertical) {
+    assert(horizontal.begin.y == horizontal.end.y);
+    assert(vertical.begin.x == vertical.end.x);
+    const auto vertical_x = vertical.begin.x;
+    const auto horizontal_y = horizontal.begin.y;
+    if (
+      horizontal.begin.x <= vertical_x && horizontal.end.x >= vertical_x
+      && horizontal_y >= vertical.begin.y && horizontal_y <= vertical.end.y) {
+      return true;
+    }
+    return false;
+  };
 
   struct box_t {
     line_t top;
@@ -117,11 +121,11 @@ int main(int argc, char** argv) {
       auto b = std::max(current.y, next.y);
       auto l = std::min(current.x, next.x);
       boxes.push_back(
-        {.top = {.begin = {l, t}, .end = {r, t}},
-         .right = {.begin = {r, t}, .end = {r, b}},
-         .bottom = {.begin = {r, b}, .end = {l, b}},
-         .left = {.begin = {l, b}, .end = {l, t}},
-         .area = ((r - l) + int64_t{1}) * ((b - t) + int64_t{1})});
+        {.top = {.begin = {l + 1, t + 1}, .end = {r - 1, t + 1}},
+         .right = {.begin = {r - 1, t + 1}, .end = {r - 1, b - 1}},
+         .bottom = {.begin = {l + 1, b - 1}, .end = {r - 1, b - 1}},
+         .left = {.begin = {l + 1, t + 1}, .end = {l + 1, b - 1}},
+         .area = width * height});
       if (width * height != boxes.back().area) {
         int check;
         check = 0;
@@ -133,162 +137,31 @@ int main(int argc, char** argv) {
     return lhs.area > rhs.area;
   });
 
-  std::println("test: {}", boxes[0].area);
-
-  auto lines_intersect_p = [](
-                             const line_t& horizontal, const line_t& vertical) {
-    auto h_begin_x = std::min(horizontal.begin.x, horizontal.end.x);
-    auto h_end_x = std::max(horizontal.begin.x, horizontal.end.x);
-    auto h_y = horizontal.begin.y;
-    auto v_begin_y = std::min(vertical.begin.y, vertical.end.y);
-    auto v_end_y = std::max(vertical.begin.y, vertical.end.y);
-    auto v_x = vertical.begin.x;
-    if (v_x > h_begin_x && v_x < h_end_x && h_y > v_begin_y && h_y < v_end_y) {
-      return true;
-    }
-    return false;
-  };
-
-  auto lines_intersect_h = [](const line_t& h1, const line_t& h2) {
-    if (h1.begin.y != h2.begin.y) {
-      return false;
-    }
-    // if (h1.begin.x == h2.begin.x && h1.end.x == h2.end.x) {
-    //   return false;
-    // }
-    auto h1_l = std::min(h1.begin.x, h1.end.x);
-    auto h1_r = std::max(h1.begin.x, h1.end.x);
-    auto h2_l = std::min(h2.begin.x, h2.end.x);
-    auto h2_r = std::max(h2.begin.x, h2.end.x);
-    if (h1_l < h2_l) {
-      return h1_r > h2_l;
-    }
-    if (h2_l < h1_l) {
-      return h2_r > h1_l;
-    }
-    // if (h1_l == h2_l) {
-    //   return h1_r > h2_r || h2_r > h1_r;
-    // }
-    return false;
-  };
-
-  auto lines_intersect_v = [](const line_t& v1, const line_t& v2) {
-    if (v1.begin.x != v2.begin.x) {
-      return false;
-    }
-    // if (v1.begin.y == v2.begin.y && v1.end.y == v2.end.y) {
-    //   return false;
-    // }
-    auto v1_t = std::min(v1.begin.y, v1.end.y);
-    auto v1_b = std::max(v1.begin.y, v1.end.y);
-    auto v2_t = std::min(v2.begin.y, v2.end.y);
-    auto v2_b = std::max(v2.begin.y, v2.end.y);
-    if (v1_t < v2_t) {
-      return v1_b > v2_t;
-    }
-    if (v2_t < v1_t) {
-      return v2_b > v1_t;
-    }
-    // if (v1_t == v2_t) {
-    //   return v1_b > v2_b || v2_b > v1_b;
-    // }
-    return false;
-  };
-
-  {
-    line_t lhs = {.begin = {5, 5}, .end = {10, 5}};
-    line_t rhs = {.begin = {6, 5}, .end = {11, 5}};
-    auto res = lines_intersect_h(lhs, rhs); // false
-    int check;
-    check = 0;
-  }
-
-  int64_t part_2 = 0;
   for (const auto& box : boxes) {
-    bool valid = true;
-    for (const auto vl : vertical_lines) {
-      if (
-        lines_intersect_p(box.top, vl) || lines_intersect_p(box.bottom, vl)
-        || lines_intersect_v(box.left, vl)
-        || lines_intersect_v(box.right, vl)) {
-        valid = false;
+    bool intersection = false;
+    if (box.area == 24) {
+      int check;
+      check = 0;
+    }
+    for (const auto line : vertical_lines) {
+      bool intersects_top = intersects(box.top, line);
+      bool intersects_bottom = intersects(box.bottom, line);
+      if (intersects_top || intersects_bottom) {
+        intersection = true;
         break;
       }
     }
-    for (const auto hl : horizontal_lines) {
-      if (
-        lines_intersect_p(hl, box.left) || lines_intersect_p(hl, box.right)
-        || lines_intersect_h(box.top, hl)
-        || lines_intersect_h(box.bottom, hl)) {
-        valid = false;
+    for (const auto line : horizontal_lines) {
+      bool intersects_left = intersects(line, box.left);
+      bool intersects_right = intersects(line, box.right);
+      if (intersects_left || intersects_right) {
+        intersection = true;
         break;
       }
     }
-    auto extended_tl = line_t{box.top.begin, coord_t{box.top.begin.y, 1000000}};
-    auto extended_tr = line_t{box.top.end, coord_t{box.top.begin.y, 1000000}};
-    auto extended_bl =
-      line_t{box.bottom.begin, coord_t{box.bottom.begin.y, 1000000}};
-    auto extended_br =
-      line_t{box.bottom.end, coord_t{box.bottom.end.y, 1000000}};
-
-    for (const auto el : {extended_tl, extended_tr, extended_bl, extended_br}) {
-      auto hits = 0;
-      for (const auto l : vertical_lines) {
-        if (lines_intersect_p(el, l)) {
-          hits++;
-        }
-      }
-      if ((hits & 1) == 0) {
-        valid = false;
-        break;
-      }
-    }
-
-    if (valid) {
-      part_2 = box.area;
+    if (!intersection) {
+      std::println("part 2: {}", box.area);
       break;
     }
-  }
-
-  std::println("part 2: {}", part_2);
-
-  // if the point is inside the box
-  // box side has to be fully 'contained' within a side
-
-  // use poisson disk sampling
-  // do raycast of every point, check line intersection against every
-  // line/edge only keep points outside area create aabbs, if any points are
-  // contained within aabb, must be outside
-
-  {
-    line_t lhs = {.begin = {1, 1}, .end = {10, 1}};
-    line_t rhs = {.begin = {5, 1}, .end = {10, 1}};
-    auto res = lines_intersect_p(lhs, rhs); // false
-    int check;
-    check = 0;
-  }
-
-  {
-    line_t lhs = {.begin = {1, 1}, .end = {10, 1}};
-    line_t rhs = {.begin = {5, 1}, .end = {5, 3}};
-    auto res = lines_intersect_p(lhs, rhs); // false
-    int check;
-    check = 0;
-  }
-
-  {
-    line_t lhs = {.begin = {1, 1}, .end = {10, 1}};
-    line_t rhs = {.begin = {5, 0}, .end = {5, 3}};
-    auto res = lines_intersect_p(lhs, rhs); // true
-    int check;
-    check = 0;
-  }
-
-  {
-    line_t lhs = {.begin = {1, 5}, .end = {10, 5}};
-    line_t rhs = {.begin = {5, 0}, .end = {5, 5}};
-    auto res = lines_intersect_p(lhs, rhs); // false
-    int check;
-    check = 0;
   }
 }
